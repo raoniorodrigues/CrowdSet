@@ -1,5 +1,4 @@
 import sqlite3
-import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -76,17 +75,14 @@ class LegacyImportTests(unittest.TestCase):
         normalized = normalize_search(query)
         if not normalized:
             return self.db.execute("SELECT id,title FROM songs ORDER BY title COLLATE NOCASE LIMIT 50").fetchall()
-        tokens = " ".join(token + "*" for token in re.findall(r"[\w]+", normalized, flags=re.UNICODE)) or "zzzxqvsearchterm"
         escaped = normalized.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         like = f"%{escaped}%"
         sql = """SELECT s.id,s.title FROM songs s
-          WHERE s.title_search LIKE ? ESCAPE '\\' OR s.artist_search LIKE ? ESCAPE '\\'
-             OR s.id IN (SELECT song_id FROM songs_fts WHERE songs_fts MATCH ?)
+          WHERE s.title_search LIKE ? ESCAPE '\\'
           ORDER BY CASE WHEN s.title_search=? THEN 0 WHEN s.title_search LIKE ? ESCAPE '\\' THEN 1
-             WHEN instr(' '||s.title_search||' ',' '||?||' ')>0 THEN 2
-             WHEN s.title_search LIKE ? ESCAPE '\\' THEN 3 WHEN s.artist_search LIKE ? ESCAPE '\\' THEN 4 ELSE 5 END,
+             WHEN instr(' '||s.title_search||' ',' '||?||' ')>0 THEN 2 ELSE 3 END,
              s.title COLLATE NOCASE LIMIT 50"""
-        return self.db.execute(sql, (like, like, tokens, normalized, escaped + "%", normalized, like, like)).fetchall()
+        return self.db.execute(sql, (like, normalized, escaped + "%", normalized)).fetchall()
 
     def test_full_corpus_search_regression_and_relevance(self):
         results = self.search("Alegria")
@@ -95,8 +91,8 @@ class LegacyImportTests(unittest.TestCase):
         self.assertEqual(("0001", "ALEGRIA GERAL"), self.search("Alegria Geral")[0])
         self.assertIn(("0001", "ALEGRIA GERAL"), self.search("Alegria Ge"))
         self.assertEqual(self.search("Nago"), self.search("Nagô"))
-        lyric_hits = self.search("morena")
-        self.assertTrue(lyric_hits, "term present in real song content should match")
+        self.assertGreater(self.db.execute("SELECT COUNT(*) FROM songs_fts WHERE songs_fts MATCH 'abacate'").fetchone()[0], 0)
+        self.assertEqual([], self.search("abacate"), "lyric-only terms must not produce title results")
         self.assertEqual([], self.search("zzzxqv-no-such-song"))
         self.assertEqual(50, len(self.search("")))
         self.assertEqual("alegria geral", normalize_search("  ALEGRÍA   Geral  "))

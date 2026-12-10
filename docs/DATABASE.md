@@ -16,7 +16,7 @@ On a new install, the native plugin copies the bundled SQLite seed into private 
 - `songs.default_tone_offset`: administrator-persisted song default. `original_key` stays immutable and is the restoration reference.
 - `setlist_song_tones`: administrator-persisted override keyed by repertory and song; it applies to every repeated occurrence. An absent override falls back to song default, then zero semitones.
 - `attachments`: local path, MIME type and checksum. No image assets were present in the supplied archive.
-- `songs_fts`: FTS4 index over ID/title/artist/content, used for offline title/artist token-prefix and lyric lookup. Native search combines it with bound normalized substring matches and ranks exact title, title prefix, title word, title substring, artist, then lyric matches. Query tokens are sanitized before FTS parsing; SQL values remain bound parameters.
+- `songs_fts`: retained FTS4 index over ID/title/artist/content for compatibility and future maintenance. The library search does **not** query it; it searches only `songs.title_search` using bound parameters and ranks exact title, title prefix, complete title-word phrase, then partial title.
 - `seed_imports`, `schema_migrations`, `preferences`: import marker, migration history, local settings and salted PBKDF2 PIN verifier. A short-lived native capability is required again at every tone write; PIN and capability are not stored in clear text.
 
 Indexes cover title, normalized title/artist, page order and setlist position. Foreign keys are enabled in the Android plugin and validated by the importer. Seed insertion is transaction-protected and idempotent. Presentation transposition is memory-only; only native admin-authorized methods can persist tone values.

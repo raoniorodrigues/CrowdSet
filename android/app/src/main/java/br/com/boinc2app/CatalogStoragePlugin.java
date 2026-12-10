@@ -67,9 +67,9 @@ public class CatalogStoragePlugin extends Plugin {
         CatalogDatabase h=new CatalogDatabase(getContext());
         try{SQLiteDatabase db=h.getReadableDatabase();JSArray rows=new JSArray();String base="SELECT s.id,s.title,COALESCE(s.artist,''),COALESCE(s.original_key,''),(SELECT COUNT(*) FROM song_pages p WHERE p.song_id=s.id)";String sql;String[] args;
             if(query.isEmpty()){sql=base+" FROM songs s ORDER BY s.title COLLATE NOCASE LIMIT ? OFFSET ?";args=new String[]{""+limit,""+offset};}
-            else{StringBuilder fts=new StringBuilder();for(String token:query.split("[^\\p{L}\\p{N}]+")){if(!token.isEmpty()){if(fts.length()>0)fts.append(' ');fts.append(token).append('*');}}if(fts.length()==0)fts.append("zzzxqvsearchterm");String escaped=query.replace("\\","\\\\").replace("%","\\%").replace("_","\\_");String like="%"+escaped+"%";
-                sql=base+" FROM songs s WHERE s.title_search LIKE ? ESCAPE '\\' OR s.artist_search LIKE ? ESCAPE '\\' OR s.id IN (SELECT song_id FROM songs_fts WHERE songs_fts MATCH ?) ORDER BY CASE WHEN s.title_search=? THEN 0 WHEN s.title_search LIKE ? ESCAPE '\\' THEN 1 WHEN instr(' '||s.title_search||' ',' '||?||' ')>0 THEN 2 WHEN s.title_search LIKE ? ESCAPE '\\' THEN 3 WHEN s.artist_search LIKE ? ESCAPE '\\' THEN 4 ELSE 5 END,s.title COLLATE NOCASE LIMIT ? OFFSET ?";
-                args=new String[]{like,like,fts.toString(),query,escaped+"%",query,like,like,""+limit,""+offset};}
+            else{String escaped=query.replace("\\","\\\\").replace("%","\\%").replace("_","\\_");String like="%"+escaped+"%";
+                sql=base+" FROM songs s WHERE s.title_search LIKE ? ESCAPE '\\' ORDER BY CASE WHEN s.title_search=? THEN 0 WHEN s.title_search LIKE ? ESCAPE '\\' THEN 1 WHEN instr(' '||s.title_search||' ',' '||?||' ')>0 THEN 2 ELSE 3 END,s.title COLLATE NOCASE LIMIT ? OFFSET ?";
+                args=new String[]{like,query,escaped+"%",query,""+limit,""+offset};}
             try(Cursor c=db.rawQuery(sql,args)){while(c.moveToNext()){JSObject r=new JSObject();r.put("id",c.getString(0));r.put("title",c.getString(1));r.put("artist",c.getString(2));r.put("originalKey",c.getString(3));r.put("pageCount",c.getInt(4));rows.put(r);}}JSObject out=new JSObject();out.put("items",rows);out.put("hasMore",rows.length()==limit);h.close();call.resolve(out);
         }catch(Exception e){android.util.Log.e("CatalogStorage","SQLite search failed",e);h.close();call.reject("Falha na busca local: "+e.getMessage(),e);}
     }

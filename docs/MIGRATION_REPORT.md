@@ -63,9 +63,16 @@ Images and `figs.txt` references are absent in this archive; image support is pr
 ## Tests and device validation (2026-12-10)
 
 - Automated suite: Vitest chord/transposition tests and Python full-ZIP/database integrity tests; see `docs/TEST_PLAN.md` for run results.
-- Android emulator `emulator-5554`: installed and opened the APK; Home reported 377/25, library FTS search returned matches, BOI-1 opened with 75 ordered entries, and an imported song opened in the stage reader.
+- Android emulator `emulator-5554`: installed and opened the APK; Home reported 377/25, BOI-1 opened with 75 ordered entries, and an imported song opened in the stage reader. Earlier broad FTS behavior was superseded by the title-only scope below.
 - Stage view omitted the global navigation bar; the tone controls changed the displayed key and chord content. Dark system bars/safe insets were visually inspected.
 - The source ZIP and app run offline; airplane-mode device verification is still pending.
+
+## Title-only library search verification (2026-12-10)
+
+- Search uses `songs.title_search`, derived from the original `biblioteca.csv` title column. The SQL does not query `songs_fts`, lyrics, chords, content or artist fields.
+- Full-corpus integration tests confirm exact and prefix ranking, partial title lookup, accent/case/whitespace normalization, and that `abacate` (present in an actual lyric but absent from every title) yields no result.
+- Installed APK captures: [Alegria title result](../search-title-alegria.png) and [lyric-only term yields no song](../search-title-no-lyrics.png). The latter shows the user-facing “Nenhuma música encontrada” message.
+- `npm test`: 6 Vitest and 4 Python tests passed. Debug APK rebuilt and installed on `emulator-5554`; the runtime catalog remains unchanged.
 - Query microbenchmarks on the development host (SQLite seed, 200 warm iterations): FTS `ALEGRIA` median 0.037 ms / p95 0.044 ms; open pages for 0131 median 0.013 ms / p95 0.014 ms; load BOI-1 order median 0.044 ms / p95 0.078 ms. These exclude Android bridge, UI and device I/O; target-device timings remain pending.
 
 ## Consolidated-content divergences
