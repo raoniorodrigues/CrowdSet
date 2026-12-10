@@ -19,6 +19,10 @@ import javax.crypto.spec.PBEKeySpec;
 import android.util.Base64;
 import java.text.Normalizer;
 import java.util.Locale;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
+import android.view.WindowManager;
 
 @CapacitorPlugin(name = "CatalogStorage")
 public class CatalogStoragePlugin extends Plugin {
@@ -74,6 +78,8 @@ public class CatalogStoragePlugin extends Plugin {
         }catch(Exception e){android.util.Log.e("CatalogStorage","SQLite search failed",e);h.close();call.reject("Falha na busca local: "+e.getMessage(),e);}
     }
     private static String normalizeSearch(String value){String normalized=Normalizer.normalize(value==null?"":value,Normalizer.Form.NFD).replaceAll("\\p{M}+","").toLowerCase(Locale.ROOT);return normalized.trim().replaceAll("\\s+"," ");}
+    @PluginMethod public void setKeepScreenOn(PluginCall call){boolean enabled=call.getBoolean("enabled",false);getActivity().runOnUiThread(()->{if(enabled)getActivity().getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);else getActivity().getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);call.resolve();});}
+    @PluginMethod public void getSongs(PluginCall call){JSArray requested=call.getArray("songIds");if(requested==null){call.reject("songIds obrigatório");return;}ArrayList<String> ids=new ArrayList<>();try{for(int i=0;i<requested.length();i++){String id=requested.getString(i);if(id!=null&&!ids.contains(id))ids.add(id);}}catch(Exception e){call.reject("IDs de música inválidos",e);return;}if(ids.isEmpty()){call.resolve(new JSObject().put("items",new JSArray()));return;}CatalogDatabase h=new CatalogDatabase(getContext());try{SQLiteDatabase db=h.getReadableDatabase();String marks=String.join(",",java.util.Collections.nCopies(ids.size(),"?"));String[] args=ids.toArray(new String[0]);Map<String,JSObject> songs=new HashMap<>();Map<String,JSArray> pages=new HashMap<>();try(Cursor c=db.rawQuery("SELECT id,title,COALESCE(artist,''),COALESCE(original_key,'') FROM songs WHERE id IN ("+marks+")",args)){while(c.moveToNext()){JSObject s=new JSObject();s.put("id",c.getString(0));s.put("title",c.getString(1));s.put("artist",c.getString(2));s.put("originalKey",c.getString(3));JSArray p=new JSArray();s.put("pages",p);songs.put(c.getString(0),s);pages.put(c.getString(0),p);}}try(Cursor c=db.rawQuery("SELECT song_id,page_number,page_total,normalized_content FROM song_pages WHERE song_id IN ("+marks+") ORDER BY song_id,page_number",args)){while(c.moveToNext()){JSObject p=new JSObject();p.put("pageNumber",c.getInt(1));p.put("pageTotal",c.getInt(2));p.put("content",c.getString(3));JSArray dest=pages.get(c.getString(0));if(dest!=null)dest.put(p);}}JSArray out=new JSArray();for(String id:ids){JSObject s=songs.get(id);if(s!=null)out.put(s);}h.close();call.resolve(new JSObject().put("items",out));}catch(Exception e){android.util.Log.e("CatalogStorage","Failed to preload presentation",e);h.close();call.reject("Falha ao preparar repertório",e);}}
     @PluginMethod public void getSetlists(PluginCall call){CatalogDatabase h=new CatalogDatabase(getContext());SQLiteDatabase db=h.getReadableDatabase();JSArray a=new JSArray();
         try(Cursor c=db.rawQuery("SELECT s.id,s.name,(SELECT COUNT(*) FROM setlist_items i WHERE i.setlist_id=s.id) FROM setlists s ORDER BY s.name COLLATE NOCASE",null)){while(c.moveToNext()){JSObject r=new JSObject();r.put("id",c.getString(0));r.put("name",c.getString(1));r.put("itemCount",c.getInt(2));a.put(r);}}
         h.close();call.resolve(new JSObject().put("items",a));}

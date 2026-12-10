@@ -97,6 +97,32 @@ class LegacyImportTests(unittest.TestCase):
         self.assertEqual(50, len(self.search("")))
         self.assertEqual("alegria geral", normalize_search("  ALEGRÍA   Geral  "))
 
+    def test_presentation_preload_has_pages_for_every_repertory(self):
+        tested_page_counts = set()
+        for (setlist_id,) in self.db.execute("SELECT id FROM setlists ORDER BY id"):
+            items = self.db.execute(
+                "SELECT song_id,position FROM setlist_items WHERE setlist_id=? ORDER BY position",
+                (setlist_id,),
+            ).fetchall()
+            unique_ids = list(dict.fromkeys(song_id for song_id, _ in items))
+            self.assertTrue(items, setlist_id)
+            self.assertEqual(list(range(1, len(items) + 1)), [position for _, position in items], setlist_id)
+            marks = ",".join("?" for _ in unique_ids)
+            pages = self.db.execute(
+                f"SELECT song_id,page_number,page_total,normalized_content FROM song_pages WHERE song_id IN ({marks}) ORDER BY song_id,page_number",
+                unique_ids,
+            ).fetchall()
+            by_song: dict[str, list[tuple[int, int, str]]] = {song_id: [] for song_id in unique_ids}
+            for song_id, page_number, page_total, content in pages:
+                by_song[song_id].append((page_number, page_total, content))
+            self.assertEqual(set(unique_ids), set(by_song), setlist_id)
+            for song_id, song_pages in by_song.items():
+                self.assertTrue(song_pages, (setlist_id, song_id))
+                self.assertEqual(list(range(1, len(song_pages) + 1)), [page[0] for page in song_pages])
+                self.assertTrue(all(page[1] == len(song_pages) and page[2].strip() for page in song_pages))
+                tested_page_counts.add(len(song_pages))
+        self.assertEqual({1, 2, 3}, tested_page_counts)
+
 
 if __name__ == "__main__":
     unittest.main()
