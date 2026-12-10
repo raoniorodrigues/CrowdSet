@@ -17,6 +17,8 @@ import java.security.SecureRandom;
 import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
 import android.util.Base64;
+import java.text.Normalizer;
+import java.util.Locale;
 
 @CapacitorPlugin(name = "CatalogStorage")
 public class CatalogStoragePlugin extends Plugin {
@@ -61,14 +63,17 @@ public class CatalogStoragePlugin extends Plugin {
         result.put("recentSetlists",recent); helper.close(); call.resolve(result);
     }
     @PluginMethod public void searchSongs(PluginCall call) {
-        String query=call.getString("query","").trim(); int limit=Math.min(100,Math.max(1,call.getInt("limit",50))); int offset=Math.max(0,call.getInt("offset",0));
-        CatalogDatabase h=new CatalogDatabase(getContext()); SQLiteDatabase db=h.getReadableDatabase(); JSArray rows=new JSArray();
-        String sql; String[] args;
-        if(query.isEmpty()){sql="SELECT s.id,s.title,COALESCE(s.artist,''),COALESCE(s.original_key,''),(SELECT COUNT(*) FROM song_pages p WHERE p.song_id=s.id) FROM songs s ORDER BY s.title COLLATE NOCASE LIMIT ? OFFSET ?";args=new String[]{""+limit,""+offset};}
-        else {sql="SELECT s.id,s.title,COALESCE(s.artist,''),COALESCE(s.original_key,''),(SELECT COUNT(*) FROM song_pages p WHERE p.song_id=s.id) FROM songs_fts f JOIN songs s ON s.id=f.song_id WHERE songs_fts MATCH ? ORDER BY s.title COLLATE NOCASE LIMIT ? OFFSET ?"; String safe='"'+query.replace("\"","\"\"")+'"'; args=new String[]{safe,""+limit,""+offset};}
-        try(Cursor c=db.rawQuery(sql,args)){while(c.moveToNext()){JSObject r=new JSObject();r.put("id",c.getString(0));r.put("title",c.getString(1));r.put("artist",c.getString(2));r.put("originalKey",c.getString(3));r.put("pageCount",c.getInt(4));rows.put(r);}}
-        JSObject out=new JSObject();out.put("items",rows);out.put("hasMore",rows.length()==limit);h.close();call.resolve(out);
+        String query=normalizeSearch(call.getString("query","")); int limit=Math.min(100,Math.max(1,call.getInt("limit",50))); int offset=Math.max(0,call.getInt("offset",0));
+        CatalogDatabase h=new CatalogDatabase(getContext());
+        try{SQLiteDatabase db=h.getReadableDatabase();JSArray rows=new JSArray();String base="SELECT s.id,s.title,COALESCE(s.artist,''),COALESCE(s.original_key,''),(SELECT COUNT(*) FROM song_pages p WHERE p.song_id=s.id)";String sql;String[] args;
+            if(query.isEmpty()){sql=base+" FROM songs s ORDER BY s.title COLLATE NOCASE LIMIT ? OFFSET ?";args=new String[]{""+limit,""+offset};}
+            else{StringBuilder fts=new StringBuilder();for(String token:query.split("[^\\p{L}\\p{N}]+")){if(!token.isEmpty()){if(fts.length()>0)fts.append(' ');fts.append(token).append('*');}}if(fts.length()==0)fts.append("zzzxqvsearchterm");String escaped=query.replace("\\","\\\\").replace("%","\\%").replace("_","\\_");String like="%"+escaped+"%";
+                sql=base+" FROM songs s WHERE s.title_search LIKE ? ESCAPE '\\' OR s.artist_search LIKE ? ESCAPE '\\' OR s.id IN (SELECT song_id FROM songs_fts WHERE songs_fts MATCH ?) ORDER BY CASE WHEN s.title_search=? THEN 0 WHEN s.title_search LIKE ? ESCAPE '\\' THEN 1 WHEN instr(' '||s.title_search||' ',' '||?||' ')>0 THEN 2 WHEN s.title_search LIKE ? ESCAPE '\\' THEN 3 WHEN s.artist_search LIKE ? ESCAPE '\\' THEN 4 ELSE 5 END,s.title COLLATE NOCASE LIMIT ? OFFSET ?";
+                args=new String[]{like,like,fts.toString(),query,escaped+"%",query,like,like,""+limit,""+offset};}
+            try(Cursor c=db.rawQuery(sql,args)){while(c.moveToNext()){JSObject r=new JSObject();r.put("id",c.getString(0));r.put("title",c.getString(1));r.put("artist",c.getString(2));r.put("originalKey",c.getString(3));r.put("pageCount",c.getInt(4));rows.put(r);}}JSObject out=new JSObject();out.put("items",rows);out.put("hasMore",rows.length()==limit);h.close();call.resolve(out);
+        }catch(Exception e){android.util.Log.e("CatalogStorage","SQLite search failed",e);h.close();call.reject("Falha na busca local: "+e.getMessage(),e);}
     }
+    private static String normalizeSearch(String value){String normalized=Normalizer.normalize(value==null?"":value,Normalizer.Form.NFD).replaceAll("\\p{M}+","").toLowerCase(Locale.ROOT);return normalized.trim().replaceAll("\\s+"," ");}
     @PluginMethod public void getSetlists(PluginCall call){CatalogDatabase h=new CatalogDatabase(getContext());SQLiteDatabase db=h.getReadableDatabase();JSArray a=new JSArray();
         try(Cursor c=db.rawQuery("SELECT s.id,s.name,(SELECT COUNT(*) FROM setlist_items i WHERE i.setlist_id=s.id) FROM setlists s ORDER BY s.name COLLATE NOCASE",null)){while(c.moveToNext()){JSObject r=new JSObject();r.put("id",c.getString(0));r.put("name",c.getString(1));r.put("itemCount",c.getInt(2));a.put(r);}}
         h.close();call.resolve(new JSObject().put("items",a));}
@@ -81,7 +86,7 @@ public class CatalogStoragePlugin extends Plugin {
     private int count(SQLiteDatabase d,String table){try(Cursor c=d.rawQuery("SELECT COUNT(*) FROM "+table,null)){return c.moveToFirst()?c.getInt(0):0;}}
 
     private static final class CatalogDatabase extends SQLiteOpenHelper {
-        static final String NAME="boinc2app.db"; static final int VERSION=3; final Context context;
+        static final String NAME="boinc2app.db"; static final int VERSION=4; final Context context;
         CatalogDatabase(Context c){super(c,NAME,null,VERSION);context=c;}
         @Override public void onCreate(SQLiteDatabase d){createSchema(d);}
         @Override public void onUpgrade(SQLiteDatabase d,int old,int current){
@@ -92,6 +97,7 @@ public class CatalogStoragePlugin extends Plugin {
                 d.execSQL("DROP TABLE songs_v1");d.execSQL("DROP TABLE setlists_v1");d.setTransactionSuccessful();
             }finally{d.endTransaction();}}
             if(old<3){d.beginTransaction();try{if(!hasColumn(d,"songs","default_tone_offset"))d.execSQL("ALTER TABLE songs ADD COLUMN default_tone_offset INTEGER NOT NULL DEFAULT 0");d.execSQL("CREATE TABLE IF NOT EXISTS setlist_song_tones(setlist_id TEXT NOT NULL REFERENCES setlists(id) ON DELETE CASCADE,song_id TEXT NOT NULL REFERENCES songs(id) ON DELETE CASCADE,semitones INTEGER NOT NULL DEFAULT 0,updated_at INTEGER NOT NULL,PRIMARY KEY(setlist_id,song_id))");d.execSQL("UPDATE setlist_items SET transpose_semitones=0,performance_key=NULL");d.execSQL("INSERT OR REPLACE INTO schema_migrations VALUES(3,strftime('%s','now'),'Administrator-managed tone defaults')");d.setTransactionSuccessful();}finally{d.endTransaction();}}
+            if(old<4){d.beginTransaction();try{if(!hasColumn(d,"songs","title_search"))d.execSQL("ALTER TABLE songs ADD COLUMN title_search TEXT NOT NULL DEFAULT ''");if(!hasColumn(d,"songs","artist_search"))d.execSQL("ALTER TABLE songs ADD COLUMN artist_search TEXT NOT NULL DEFAULT ''");try(Cursor c=d.rawQuery("SELECT id,title,COALESCE(artist,'') FROM songs",null)){while(c.moveToNext())d.execSQL("UPDATE songs SET title_search=?,artist_search=? WHERE id=?",new Object[]{normalizeSearch(c.getString(1)),normalizeSearch(c.getString(2)),c.getString(0)});}d.execSQL("CREATE INDEX IF NOT EXISTS idx_songs_title_search ON songs(title_search)");d.execSQL("CREATE INDEX IF NOT EXISTS idx_songs_artist_search ON songs(artist_search)");d.execSQL("INSERT OR REPLACE INTO schema_migrations VALUES(4,strftime('%s','now'),'Search normalization and ranked offline lookup')");d.setTransactionSuccessful();}finally{d.endTransaction();}}
         }
         @Override public void onOpen(SQLiteDatabase d){super.onOpen(d);d.execSQL("PRAGMA foreign_keys=ON");ensureSeed(d);}
         private void ensureSeed(SQLiteDatabase db){
@@ -108,7 +114,7 @@ public class CatalogStoragePlugin extends Plugin {
         }
         private String columns(SQLiteDatabase db,String table){StringBuilder s=new StringBuilder();try(Cursor c=db.rawQuery("PRAGMA table_info("+table+")",null)){while(c.moveToNext()){if(s.length()>0)s.append(',');s.append(c.getString(1));}}return s.toString();}
         private static void createSchema(SQLiteDatabase d){
-            d.execSQL("CREATE TABLE IF NOT EXISTS songs(id TEXT PRIMARY KEY NOT NULL,legacy_id TEXT UNIQUE,title TEXT NOT NULL,artist TEXT,original_key TEXT,default_tone_offset INTEGER NOT NULL DEFAULT 0,original_content TEXT NOT NULL,normalized_content TEXT NOT NULL,source_filename TEXT,content_hash TEXT NOT NULL,revision INTEGER NOT NULL DEFAULT 1,created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL)");
+            d.execSQL("CREATE TABLE IF NOT EXISTS songs(id TEXT PRIMARY KEY NOT NULL,legacy_id TEXT UNIQUE,title TEXT NOT NULL,title_search TEXT NOT NULL DEFAULT '',artist TEXT,artist_search TEXT NOT NULL DEFAULT '',original_key TEXT,default_tone_offset INTEGER NOT NULL DEFAULT 0,original_content TEXT NOT NULL,normalized_content TEXT NOT NULL,source_filename TEXT,content_hash TEXT NOT NULL,revision INTEGER NOT NULL DEFAULT 1,created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL)");
             d.execSQL("CREATE TABLE IF NOT EXISTS song_pages(id TEXT PRIMARY KEY NOT NULL,song_id TEXT NOT NULL REFERENCES songs(id) ON DELETE CASCADE,page_number INTEGER NOT NULL,page_total INTEGER NOT NULL,source_title TEXT NOT NULL,original_content TEXT NOT NULL,normalized_content TEXT NOT NULL,music_ast_json TEXT NOT NULL,content_hash TEXT NOT NULL,UNIQUE(song_id,page_number))");
             d.execSQL("CREATE TABLE IF NOT EXISTS song_versions(id TEXT PRIMARY KEY NOT NULL,song_id TEXT NOT NULL REFERENCES songs(id) ON DELETE CASCADE,revision INTEGER NOT NULL,original_content TEXT NOT NULL,normalized_content TEXT NOT NULL,content_hash TEXT NOT NULL,created_at INTEGER NOT NULL,UNIQUE(song_id,revision))");
             d.execSQL("CREATE TABLE IF NOT EXISTS setlists(id TEXT PRIMARY KEY NOT NULL,legacy_directory TEXT UNIQUE,name TEXT NOT NULL,created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL,last_used_at INTEGER)");
@@ -118,7 +124,7 @@ public class CatalogStoragePlugin extends Plugin {
             d.execSQL("CREATE TABLE IF NOT EXISTS seed_imports(id TEXT PRIMARY KEY NOT NULL,source_version TEXT NOT NULL,source_hash TEXT NOT NULL,imported_at INTEGER NOT NULL,status TEXT NOT NULL)");
             d.execSQL("CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY NOT NULL,applied_at INTEGER NOT NULL,description TEXT NOT NULL)");
             d.execSQL("CREATE TABLE IF NOT EXISTS preferences(key TEXT PRIMARY KEY NOT NULL,value TEXT NOT NULL,updated_at INTEGER NOT NULL)");
-            d.execSQL("CREATE INDEX IF NOT EXISTS idx_songs_title ON songs(title COLLATE NOCASE)");d.execSQL("CREATE INDEX IF NOT EXISTS idx_song_pages_song_order ON song_pages(song_id,page_number)");d.execSQL("CREATE INDEX IF NOT EXISTS idx_setlist_items_order ON setlist_items(setlist_id,position)");d.execSQL("CREATE VIRTUAL TABLE IF NOT EXISTS songs_fts USING fts4(song_id,title,artist,content,tokenize=unicode61)");
+            d.execSQL("CREATE INDEX IF NOT EXISTS idx_songs_title ON songs(title COLLATE NOCASE)");d.execSQL("CREATE INDEX IF NOT EXISTS idx_songs_title_search ON songs(title_search)");d.execSQL("CREATE INDEX IF NOT EXISTS idx_songs_artist_search ON songs(artist_search)");d.execSQL("CREATE INDEX IF NOT EXISTS idx_song_pages_song_order ON song_pages(song_id,page_number)");d.execSQL("CREATE INDEX IF NOT EXISTS idx_setlist_items_order ON setlist_items(setlist_id,position)");d.execSQL("CREATE VIRTUAL TABLE IF NOT EXISTS songs_fts USING fts4(song_id,title,artist,content,tokenize=unicode61)");
         }
         private boolean hasColumn(SQLiteDatabase d,String table,String column){try(Cursor c=d.rawQuery("PRAGMA table_info("+table+")",null)){while(c.moveToNext())if(column.equals(c.getString(1)))return true;}return false;}
     }

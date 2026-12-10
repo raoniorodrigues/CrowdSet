@@ -12,13 +12,14 @@ import re
 import sqlite3
 import sys
 import zipfile
+import unicodedata
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Iterable
 
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 SOURCE_VERSION = "nc2-legacy-v1"
 HEADER_RE = re.compile(
     r"^\s*(?:(\d+)\s*[-\u2013\u2014]\s*)?(\d+)\s*[/\-\u2013\u2014]\s*(\d+)\s*[-\u2013\u2014]?\s*(.*)$"
@@ -67,6 +68,12 @@ def decode_utf8(data: bytes, label: str) -> str:
         return data.decode("utf-8")
     except UnicodeDecodeError as exc:
         raise ValueError(f"{label}: conteúdo não é UTF-8 válido (byte {exc.start})") from exc
+
+
+def normalize_search(value: str | None) -> str:
+    decomposed = unicodedata.normalize("NFD", value or "")
+    unaccented = "".join(char for char in decomposed if not unicodedata.combining(char))
+    return " ".join(unaccented.casefold().split())
 
 
 def zip_epoch(info: zipfile.ZipInfo) -> int:
@@ -309,7 +316,9 @@ def _schema(connection: sqlite3.Connection) -> None:
       id TEXT PRIMARY KEY NOT NULL,
       legacy_id TEXT UNIQUE,
       title TEXT NOT NULL,
+      title_search TEXT NOT NULL,
       artist TEXT,
+      artist_search TEXT NOT NULL DEFAULT '',
       original_key TEXT,
       default_tone_offset INTEGER NOT NULL DEFAULT 0,
       original_content TEXT NOT NULL,
@@ -393,13 +402,15 @@ def _schema(connection: sqlite3.Connection) -> None:
     );
     CREATE INDEX idx_songs_title ON songs(title COLLATE NOCASE);
     CREATE INDEX idx_songs_artist ON songs(artist COLLATE NOCASE);
+    CREATE INDEX idx_songs_title_search ON songs(title_search);
+    CREATE INDEX idx_songs_artist_search ON songs(artist_search);
     CREATE INDEX idx_setlist_items_order ON setlist_items(setlist_id, position);
     CREATE INDEX idx_setlist_items_song ON setlist_items(song_id);
     CREATE INDEX idx_song_pages_song_order ON song_pages(song_id, page_number);
     CREATE INDEX idx_attachments_song ON attachments(song_id);
     CREATE VIRTUAL TABLE songs_fts USING fts4(song_id, title, artist, content, tokenize=unicode61);
     """)
-    connection.execute("INSERT INTO schema_migrations VALUES (?, ?, ?)", (SCHEMA_VERSION, 0, "NC2 seed schema v3: administrator-managed tone defaults"))
+    connection.execute("INSERT INTO schema_migrations VALUES (?, ?, ?)", (SCHEMA_VERSION, 0, "Search normalization and ranked offline lookup"))
 
 
 def _consolidated_pages(archive: zipfile.ZipFile, path: str) -> list[str]:
@@ -459,8 +470,8 @@ def _insert_data(
             song = songs[row["id"]]
             content_hash = hashlib.sha256(song.raw_bytes).hexdigest()
             connection.execute(
-                "INSERT INTO songs(id,legacy_id,title,artist,original_key,default_tone_offset,original_content,normalized_content,source_filename,content_hash,revision,created_at,updated_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)",
-                (song.legacy_id, song.legacy_id, song.title, song.artist, song.original_key, song.raw_text,
+                "INSERT INTO songs(id,legacy_id,title,title_search,artist,artist_search,original_key,default_tone_offset,original_content,normalized_content,source_filename,content_hash,revision,created_at,updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)",
+                (song.legacy_id, song.legacy_id, song.title, normalize_search(song.title), song.artist, normalize_search(song.artist), song.original_key, song.raw_text,
                  song.normalized_text, song.filename, content_hash, 1, song.source_epoch, song.source_epoch),
             )
             connection.execute(

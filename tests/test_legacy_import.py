@@ -1,9 +1,10 @@
 import sqlite3
+import re
 import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.import_legacy import build_seed, validate_archive
+from scripts.import_legacy import build_seed, normalize_search, validate_archive
 import zipfile
 
 
@@ -65,11 +66,40 @@ class LegacyImportTests(unittest.TestCase):
             raw = archive.read(root + "_biblioteca/0001.txt").decode("utf-8")
         saved = self.db.execute("SELECT original_content FROM songs WHERE id='0001'").fetchone()[0]
         self.assertEqual(raw, saved)
-        self.assertEqual(3, self.db.execute("PRAGMA user_version").fetchone()[0])
+        self.assertEqual(4, self.db.execute("PRAGMA user_version").fetchone()[0])
         self.assertEqual(0, self.db.execute("SELECT COUNT(*) FROM songs WHERE default_tone_offset<>0").fetchone()[0])
         self.assertEqual(0, self.db.execute("SELECT COUNT(*) FROM setlist_song_tones").fetchone()[0])
         self.assertEqual([], self.db.execute("PRAGMA foreign_key_check").fetchall())
         self.assertEqual('complete', self.db.execute("SELECT status FROM seed_imports").fetchone()[0])
+
+    def search(self, query: str) -> list[tuple[str, str]]:
+        normalized = normalize_search(query)
+        if not normalized:
+            return self.db.execute("SELECT id,title FROM songs ORDER BY title COLLATE NOCASE LIMIT 50").fetchall()
+        tokens = " ".join(token + "*" for token in re.findall(r"[\w]+", normalized, flags=re.UNICODE)) or "zzzxqvsearchterm"
+        escaped = normalized.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        like = f"%{escaped}%"
+        sql = """SELECT s.id,s.title FROM songs s
+          WHERE s.title_search LIKE ? ESCAPE '\\' OR s.artist_search LIKE ? ESCAPE '\\'
+             OR s.id IN (SELECT song_id FROM songs_fts WHERE songs_fts MATCH ?)
+          ORDER BY CASE WHEN s.title_search=? THEN 0 WHEN s.title_search LIKE ? ESCAPE '\\' THEN 1
+             WHEN instr(' '||s.title_search||' ',' '||?||' ')>0 THEN 2
+             WHEN s.title_search LIKE ? ESCAPE '\\' THEN 3 WHEN s.artist_search LIKE ? ESCAPE '\\' THEN 4 ELSE 5 END,
+             s.title COLLATE NOCASE LIMIT 50"""
+        return self.db.execute(sql, (like, like, tokens, normalized, escaped + "%", normalized, like, like)).fetchall()
+
+    def test_full_corpus_search_regression_and_relevance(self):
+        results = self.search("Alegria")
+        self.assertTrue(results)
+        self.assertEqual(("0001", "ALEGRIA GERAL"), results[0])
+        self.assertEqual(("0001", "ALEGRIA GERAL"), self.search("Alegria Geral")[0])
+        self.assertIn(("0001", "ALEGRIA GERAL"), self.search("Alegria Ge"))
+        self.assertEqual(self.search("Nago"), self.search("Nagô"))
+        lyric_hits = self.search("morena")
+        self.assertTrue(lyric_hits, "term present in real song content should match")
+        self.assertEqual([], self.search("zzzxqv-no-such-song"))
+        self.assertEqual(50, len(self.search("")))
+        self.assertEqual("alegria geral", normalize_search("  ALEGRÍA   Geral  "))
 
 
 if __name__ == "__main__":
