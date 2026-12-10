@@ -65,7 +65,10 @@ class LegacyImportTests(unittest.TestCase):
             raw = archive.read(root + "_biblioteca/0001.txt").decode("utf-8")
         saved = self.db.execute("SELECT original_content FROM songs WHERE id='0001'").fetchone()[0]
         self.assertEqual(raw, saved)
-        self.assertEqual(2, self.db.execute("PRAGMA user_version").fetchone()[0])
+        self.assertEqual(3, self.db.execute("PRAGMA user_version").fetchone()[0])
+        self.assertEqual(0, self.db.execute("SELECT COUNT(*) FROM songs WHERE default_tone_offset<>0").fetchone()[0])
+        self.assertEqual(0, self.db.execute("SELECT COUNT(*) FROM setlist_song_tones").fetchone()[0])
+        self.assertEqual([], self.db.execute("PRAGMA foreign_key_check").fetchall())
         self.assertEqual('complete', self.db.execute("SELECT status FROM seed_imports").fetchone()[0])
 
 

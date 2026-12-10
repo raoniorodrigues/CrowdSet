@@ -104,10 +104,12 @@ h1 { font-size: clamp(25px, 7vw, 33px); letter-spacing: -1.2px; line-height: 1.1
 .stage-title { flex: 1; min-width: 0; display: grid; gap: 3px; }
 .stage-title strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
 .stage-title small { overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
-.tone-control { display: flex; align-items: center; gap: 4px; flex: none; }
-.tone-control button { width: 42px; height: 44px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); font-size: 23px; }
-.tone-current { min-width: 44px; min-height: 44px; border: 0; background: transparent; color: var(--lime); font-weight: 750; text-align: center; }
+.tone-control { display: flex; align-items: center; gap: 2px; flex: none; }
+.tone-control button { width: 34px; height: 42px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); font-size: 20px; }
+.tone-current { min-width: 52px; min-height: 42px; border: 0; background: transparent; color: var(--lime); font-size: 14px; font-weight: 750; text-align: center; }
 .tone-current:disabled { opacity: 1; }
+.tone-control .tone-save { width: 44px; height: 44px; border: 0; background: transparent; color: var(--lime); }
+.tone-save svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
 .key-picker-backdrop { position: fixed; z-index: 5; inset: 0; display: grid; place-items: center; padding: 20px; background: #0009; }
 .key-picker { width: min(100%, 390px); display: grid; gap: 14px; padding: 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); box-shadow: 0 18px 60px #0008; }
 .key-picker > p { color: var(--muted); font-size: 12px; line-height: 1.45; }

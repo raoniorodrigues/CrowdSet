@@ -16,7 +16,7 @@ Generated from the source ZIP without extracting or modifying it.
 - Non-empty `figs.txt` references: **0**
 - Duplicate setlist positions preserved: **4**
 
-The original full text is stored unchanged in `songs.original_content`; page chunks also retain their exact source substring. Normalized pages and a conservative line AST are separate derived fields.
+The original full text is stored unchanged in `songs.original_content`; page chunks also retain their exact source substring. Normalized pages and a conservative line AST are separate derived fields. SQLite schema is now v3: original keys remain unchanged, new tone overrides are empty by default, and only native ADM-authorized writes can persist a song default or repertory override. Presentation changes remain temporary until explicitly saved.
 Images and `figs.txt` references are absent in this archive; image support is present in schema and import code.
 
 | Repertory | Items | Valid refs | Distinct songs | Repeated occurrences | Pages from individual files | Consolidated pages | Exact page matches | Divergent pages |

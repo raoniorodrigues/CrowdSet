@@ -18,7 +18,7 @@ from pathlib import Path, PurePosixPath
 from typing import Iterable
 
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 SOURCE_VERSION = "nc2-legacy-v1"
 HEADER_RE = re.compile(
     r"^\s*(?:(\d+)\s*[-\u2013\u2014]\s*)?(\d+)\s*[/\-\u2013\u2014]\s*(\d+)\s*[-\u2013\u2014]?\s*(.*)$"
@@ -311,6 +311,7 @@ def _schema(connection: sqlite3.Connection) -> None:
       title TEXT NOT NULL,
       artist TEXT,
       original_key TEXT,
+      default_tone_offset INTEGER NOT NULL DEFAULT 0,
       original_content TEXT NOT NULL,
       normalized_content TEXT NOT NULL,
       source_filename TEXT,
@@ -383,6 +384,13 @@ def _schema(connection: sqlite3.Connection) -> None:
       value TEXT NOT NULL,
       updated_at INTEGER NOT NULL
     );
+    CREATE TABLE setlist_song_tones (
+      setlist_id TEXT NOT NULL REFERENCES setlists(id) ON DELETE CASCADE,
+      song_id TEXT NOT NULL REFERENCES songs(id) ON DELETE CASCADE,
+      semitones INTEGER NOT NULL DEFAULT 0,
+      updated_at INTEGER NOT NULL,
+      PRIMARY KEY(setlist_id,song_id)
+    );
     CREATE INDEX idx_songs_title ON songs(title COLLATE NOCASE);
     CREATE INDEX idx_songs_artist ON songs(artist COLLATE NOCASE);
     CREATE INDEX idx_setlist_items_order ON setlist_items(setlist_id, position);
@@ -391,7 +399,7 @@ def _schema(connection: sqlite3.Connection) -> None:
     CREATE INDEX idx_attachments_song ON attachments(song_id);
     CREATE VIRTUAL TABLE songs_fts USING fts4(song_id, title, artist, content, tokenize=unicode61);
     """)
-    connection.execute("INSERT INTO schema_migrations VALUES (?, ?, ?)", (SCHEMA_VERSION, 0, "NC2 seed schema v2"))
+    connection.execute("INSERT INTO schema_migrations VALUES (?, ?, ?)", (SCHEMA_VERSION, 0, "NC2 seed schema v3: administrator-managed tone defaults"))
 
 
 def _consolidated_pages(archive: zipfile.ZipFile, path: str) -> list[str]:
@@ -451,7 +459,7 @@ def _insert_data(
             song = songs[row["id"]]
             content_hash = hashlib.sha256(song.raw_bytes).hexdigest()
             connection.execute(
-                "INSERT INTO songs VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO songs(id,legacy_id,title,artist,original_key,default_tone_offset,original_content,normalized_content,source_filename,content_hash,revision,created_at,updated_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)",
                 (song.legacy_id, song.legacy_id, song.title, song.artist, song.original_key, song.raw_text,
                  song.normalized_text, song.filename, content_hash, 1, song.source_epoch, song.source_epoch),
             )
