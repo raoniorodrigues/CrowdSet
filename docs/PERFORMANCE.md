@@ -1,0 +1,6 @@
+# Performance (P0)
+Metas iniciais, não resultados: cold start ≤2s; abrir/trocar cifra ≤100ms; resposta visual ao pedal ≤100ms; transpor ≤50ms; propagação local ≤200ms; busca ≤100ms; RAM meta ≤150MB (medir PSS do processo incluindo WebView com metodologia explícita); APK meta ≤40MB (reportar por ABI/universal); 6h contínuas sem travar. Medir p50/p95, aparelho, OS, build release, volume, condições de rede, energia. Definir orçamento e exceções com evidência, não falsificar sucesso.
+
+Android de entrada 2GB RAM, API 26 inicial desejada (validar compatibilidade do stack), tablets 2–3GB e aparelhos intermediários. Testar WebView antiga suportada, landscape/portrait, fonte grande, baixa bateria, 1k/5k/10k músicas, 4+ participantes, reconexões, uso simultâneo HID. Emulador serve para UI/funcional, não para afirmar latência real de rádio ou hardware.
+
+Otimizar SQLite com índices/FTS conforme suporte, cache RAM limitado (setlist textual ativo), renderizar só atual, lazy load anexos, parse no cadastro, virtualizar listas grandes, code split editor/PDF/OCR, workers, sem polling, sem animação pesada. Medir memória/CPU/frame drops e crescimento durante sessão. Se recurso exceder orçamento, reduzir/carrear sob demanda e documentar trade-off.

@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.env*
+*.jks
+*.keystore
+android/local.properties
+android/.gradle/
+android/app/build/
+legacy/
+*.bandpack
+*.tsbuildinfo
+__pycache__/
+*.py[cod]
+docs/nc2.zip
+# Generated locally from the private legacy ZIP; included in local APKs only.
+android/app/src/main/assets/databases/nc2-seed.db
