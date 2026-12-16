@@ -1,6 +1,7 @@
 import { registerPlugin } from '@capacitor/core';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { keyAfterTranspose, semitonesToKey, transposeContent } from './domain/music/transposer';
+import crowdsetLogo from '../references/design/crowdset-logo-original.jpg';
 
 type Page = 'home' | 'library' | 'sets' | 'setlist' | 'stage' | 'playback' | 'admin' | 'session';
 type Setlist = { id: string; name: string; itemCount?: number };
@@ -123,7 +124,7 @@ function App() {
   );
 
   return <div className="app-shell">
-    <header className="app-header"><div className="logo-mark" aria-hidden="true">~</div><div className="brand-copy"><div className="brand-name">NC<span>2</span></div><div className="brand-caption">LIVE MUSIC WORKSPACE</div></div><span className="header-glyph" aria-hidden="true">⌁</span><span className="local-status"><span aria-hidden="true" />LOCAL</span></header>
+    <header className="app-header"><img className="logo-mark" src={crowdsetLogo} alt="" /><div className="brand-copy"><div className="brand-name">CrowdSet</div><div className="brand-caption">REPERTÓRIOS PARA TODO MUNDO</div></div><span className="header-glyph" aria-hidden="true">⌁</span><span className="local-status"><span aria-hidden="true" />LOCAL</span></header>
     <main className="page-content" key={page}>
       {page === 'home' && <>
         <section className="home-intro"><p className="eyebrow">SEU ESPAÇO MUSICAL</p><h1>Pronto para tocar?</h1></section>

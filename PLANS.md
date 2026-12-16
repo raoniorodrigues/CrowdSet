@@ -1,6 +1,12 @@
-# BoiNc2App roadmap
+# CrowdSet roadmap
 
 Status reviewed 2026-12-10. Legacy source is `legacy/nc2.zip` (read-only); no files under `legacy/` are modified.
+
+## Identidade e escopo do produto (2026-12-16)
+
+- O produto passa a se chamar CrowdSet e será gratuito e voltado a todos os músicos; a identidade visual está em `references/design/crowdset-logo-original.jpg`.
+- Os repertórios BOI atualmente empacotados são exemplos de demonstração para validar fluxos com dados reais. Eles não definem o produto e não devem ser publicados como acervo CrowdSet.
+- O APK e os dados continuam locais e offline-first. A sincronização entre aparelhos permanece pendente e não deve ser apresentada como funcionalidade disponível.
 
 | Phase | Delivery | Status | Evidence / remaining work |
 |---|---|---|---|

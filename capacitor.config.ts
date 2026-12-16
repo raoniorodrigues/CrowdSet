@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'br.com.boinc2app',
-  appName: 'BoiNc2App',
+  appName: 'CrowdSet',
   webDir: 'dist',
   plugins: {
     SystemBars: {

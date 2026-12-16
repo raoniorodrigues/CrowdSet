@@ -1,5 +1,5 @@
-# PRD — NC2
-Produto privado para músicos: APK Android instalável, interface web moderna, sem dependência de internet ou banco externo. Dados locais em cada aparelho. O líder coordena repertório, música, página e tom; demais acompanham; modo individual existe sem afetar sessão. Não é um player de áudio.
+# PRD — CrowdSet
+Produto gratuito para músicos e grupos de qualquer estilo: APK Android instalável, interface web moderna, sem dependência de internet ou banco externo. Dados locais em cada aparelho. Os repertórios BOI do pacote atual servem somente como exemplos de demonstração. O líder deverá coordenar repertório, música, página e tom em sessões; os demais acompanham; modo individual existe sem afetar sessão. Não é um player de áudio.
 
 ## Requisitos P0
 - Preservar funcionalidades verificadas no PHP, inclusive ON/ESC/OFF/ADM, busca, histórico, navegação, paginação, imagens e tonalidade. Auditar comportamentos específicos antes de substituí-los.
